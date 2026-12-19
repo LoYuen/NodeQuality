@@ -7,19 +7,35 @@
 # 上传失败时保留本地结果包、成功后退出码为 0。其余测试与原版一致。
 
 current_time="$(date +%Y_%m_%d_%H_%M_%S)"
-work_dir=".nodequality$current_time"
-bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs.tar.gz"
+work_name=".nodequality${current_time}_$$"
+work_dir="$work_name"
+bench_os_url=""
+bench_os_sha256=""
+nexttrace_arch=""
+nexttrace_sha256=""
 raw_file_prefix="https://raw.githubusercontent.com/LoYuen/NodeQuality/main"
 ipquality_script_url="$raw_file_prefix/ipquality/ip.sh"
-ipquality_script_sha256="2996b2cf0862340f194846bc50a3e73e7438d9f68cda67bb586a13d2aabad7c4"
+ipquality_script_sha256="faeb4104ea72841dfd701e5a1b11df1c3b341f08825588aab8fb2c11c301f654"
 netquality_script_url="$raw_file_prefix/netquality/net.sh"
-netquality_script_sha256="5a236062570a5b952ba2eb6e79d96e5181c3227e355ac7f0ff66f423135a54d6"
+netquality_script_sha256="a7464125b8f3cd9765236bcfee5ae036583c376898167ad11791b7e16696c229"
 # 报告服务地址，可用环境变量 NQ_REPORT_API 换成自己部署的（见 worker/ 目录）
 uploadAPI="${NQ_REPORT_API:-https://nq-report.luoyiuan.workers.dev/api/v1/record}"
 
-if uname -m | grep -Eq 'arm|aarch64'; then
-    bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs-arm.tar.gz"
-fi
+case "$(uname -m)" in
+    x86_64|amd64)
+        bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs.tar.gz"
+        bench_os_sha256="5f844e73941c3623175c5cdc16b01db34c155d0d1bd9b0cf71f3d72e8b1148e1"
+        nexttrace_arch="amd64"
+        nexttrace_sha256="cffdcbbb4ed328b9a4e238dde9cb68d4263b3a5769f340d8a55a98fa8e99294c"
+        ;;
+    aarch64|arm64)
+        bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/BenchOs-arm.tar.gz"
+        bench_os_sha256="a4dd4e55b129157a02dab437b78e41b5797a7a79a0f0b7febdecab8eb2a312c7"
+        nexttrace_arch="arm64"
+        nexttrace_sha256="644d4994b2e949a8adc5b8a4bf9bcb77b1367d3b995d3a6370b671f0ed57fcf0"
+        ;;
+esac
+header_script_sha256="02300022b97caee470fd1b0e5ef33840ed8011e75edcca9773157630b242227e"
 
 header_info_filename=header_info.log
 ip_quality_filename=ip_quality.log
@@ -56,6 +72,18 @@ LANG[en.run_iq]="Running IP Quality Test..."
 LANG[en.run_nq]="Running Network Quality Test..."
 LANG[en.run_bt]="Running Backroute Trace..."
 LANG[en.cleanup_after]="Clean Up after Installation"
+LANG[en.err_root]="Error: please run as root (mount/chroot required)."
+LANG[en.err_arch]="Error: unsupported CPU architecture (only x86_64 and aarch64 are supported)."
+LANG[en.err_tool]="Error: missing required command:"
+LANG[en.err_disk]="Error: less than 2 GiB free disk space in the work directory."
+LANG[en.err_noexec]="Error: the work directory is on a noexec filesystem; choose another with -D."
+LANG[en.err_bench]="Error: failed to download or load BenchOS, aborting."
+LANG[en.err_all_no]="All tests skipped, nothing to do."
+LANG[en.report_link]="Report link:"
+LANG[en.upload_fail_saved]="Report upload failed, result package saved to:"
+LANG[en.upload_fail_nosave]="Report upload failed and the result package could not be saved."
+LANG[en.dl_fail]="script download failed, skipping this test"
+LANG[en.dl_bad]="script checksum mismatch, aborting this test"
 # ===== Chinese =====
 LANG[cn.err01]="错误：work_dir不包含'nodequality'！"
 LANG[cn.err02]="错误：不支持的参数！"
@@ -74,6 +102,18 @@ LANG[cn.run_iq]="正在运行 IP 质量测试..."
 LANG[cn.run_nq]="正在运行网络质量测试..."
 LANG[cn.run_bt]="正在运行回程路由追踪..."
 LANG[cn.cleanup_after]="安装后清理"
+LANG[cn.err_root]="错误：请用 root 运行（需要 mount/chroot 权限）。"
+LANG[cn.err_arch]="错误：不支持的 CPU 架构（只支持 x86_64 和 aarch64）。"
+LANG[cn.err_tool]="错误：缺少必需命令："
+LANG[cn.err_disk]="错误：工作目录所在磁盘可用空间不足 2 GiB。"
+LANG[cn.err_noexec]="错误：工作目录在 noexec 文件系统上，请用 -D 换一个目录。"
+LANG[cn.err_bench]="错误：BenchOS 下载或加载失败，已中止。"
+LANG[cn.err_all_no]="全部测试都跳过了，没有可做的事。"
+LANG[cn.report_link]="报告链接："
+LANG[cn.upload_fail_saved]="报告上传失败，结果包已保留："
+LANG[cn.upload_fail_nosave]="报告上传失败，结果包也未能保留。"
+LANG[cn.dl_fail]="脚本下载失败，跳过该项测试"
+LANG[cn.dl_bad]="脚本校验失败，已中止该项测试"
 
 function L(){
     local key="${lang}.${1}"
@@ -170,22 +210,29 @@ function get_opts(){
                 ;;
             D|d)
                 local opt_dir="${OPTARG%/}"
+                [[ -z "$opt_dir" ]] && opt_dir="/"
                 if [[ ! -d "$opt_dir" || ! -r "$opt_dir" || ! -w "$opt_dir" ]]; then
                     echo "$(L err03)"
                     exit 1
                 else
-                    work_dir="${opt_dir}/${work_dir}"
+                    work_dir="${opt_dir}/${work_name}"
                 fi
                 ;;
             E|e)
                 lang="en"
                 opt_lang="-E"
                 ;;
-            \?) 
+            \?)
                 echo "$(L err02)"
+                exit 1
                 ;;
         esac
     done
+    shift $((OPTIND - 1))
+    if [[ $# -gt 0 ]]; then
+        echo "$(L err02)"
+        exit 1
+    fi
 }
 
 # 纯 awk 去重连续相同的 ANSI 颜色/样式控制序列
@@ -339,64 +386,169 @@ dedup_ansi() {
   _dedup_ansi_awk
 }
 
+function work_dir_is_safe(){
+    [[ "$work_dir" != "/" ]] || return 1
+    case "$(basename -- "$work_dir")" in
+        .nodequality*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+function is_valid_report_url(){
+    [[ "$1" =~ ^https?://[^[:space:]]+$ ]]
+}
+
+function preflight(){
+    if [[ "${BASH_VERSINFO[0]:-0}" -lt 4 ]]; then
+        echo "Error: bash 4+ required."
+        return 1
+    fi
+    if [[ "$EUID" -ne 0 ]]; then
+        echo "$(L err_root)"
+        return 1
+    fi
+    if [[ -z "$bench_os_url" ]]; then
+        echo "$(L err_arch)"
+        return 1
+    fi
+    local tool
+    for tool in curl tar mount umount chroot base64 sha256sum awk; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "$(L err_tool) $tool"
+            return 1
+        fi
+    done
+}
+
+function check_work_dir_space(){
+    local avail_kb
+    avail_kb="$(df -Pk "$work_dir" 2>/dev/null | awk 'NR==2 {print $4}')"
+    if [[ "$avail_kb" =~ ^[0-9]+$ && "$avail_kb" -lt 2097152 ]]; then
+        echo "$(L err_disk)"
+        return 1
+    fi
+    if command -v findmnt >/dev/null 2>&1; then
+        local opts
+        opts="$(findmnt -no OPTIONS -T "$work_dir" 2>/dev/null)"
+        case ",$opts," in
+            *,noexec,*)
+                echo "$(L err_noexec)"
+                return 1
+                ;;
+        esac
+    fi
+}
+
 function pre_init(){
-    mkdir -p "$work_dir"
-    cd $work_dir
-    work_dir="$(pwd)"
+    mkdir -p "$work_dir" || return 1
+    cd "$work_dir" || return 1
+    work_dir="$(pwd -P)"
 }
 
 function pre_cleanup(){
     # incase interupted last time
     clear_mount
-    if [[ "$work_dir" == *"nodequality"* ]]; then
-        rm -rf "${work_dir}"/*
+    if mount | grep -q "nodequality$current_time"; then
+        echo "$(L clean_fail)" >&2
+        return 1
+    fi
+    if work_dir_is_safe; then
+        rm -rf "${work_dir:?}"/*
     else
         echo "$(L err01)"
-        exit 1
+        return 1
     fi
 }
 
 function clear_mount(){
-    swapoff $work_dir/swap 2>/dev/null
+    swapoff "$work_dir/swap" 2>/dev/null
 
-    umount $work_dir/BenchOs/proc/ 2> /dev/null
-    umount $work_dir/BenchOs/sys/ 2> /dev/null
-    umount -R $work_dir/BenchOs/dev/ 2> /dev/null
+    umount "$work_dir/BenchOs/proc/" 2> /dev/null
+    umount "$work_dir/BenchOs/sys/" 2> /dev/null
+    umount -R "$work_dir/BenchOs/dev/" 2> /dev/null
 }
 
 function load_bench_os(){
-    cd $work_dir
+    cd "$work_dir" || return 1
     rm -rf BenchOs
 
-    curl "-L#o" BenchOs.tar.gz $bench_os_url
-    tar -xzf BenchOs.tar.gz     
-    cd $work_dir/BenchOs
+    if ! curl -fL# --retry 3 --connect-timeout 15 -o BenchOs.tar.gz "$bench_os_url"; then
+        echo "$(L err_bench)" >&2
+        return 1
+    fi
+    local actual
+    actual="$(sha256sum BenchOs.tar.gz | awk '{print $1}')"
+    if [[ "$actual" != "$bench_os_sha256" ]]; then
+        echo "$(L err_bench)" >&2
+        rm -f BenchOs.tar.gz
+        return 1
+    fi
+    if ! tar -xzf BenchOs.tar.gz || [[ ! -d "$work_dir/BenchOs" ]]; then
+        echo "$(L err_bench)" >&2
+        return 1
+    fi
+    rm -f BenchOs.tar.gz
+    cd "$work_dir/BenchOs" || return 1
 
-    mount -t proc /proc proc/
-    mount --bind /sys sys/
-    mount --rbind /dev dev/
-    mount --make-rslave dev
+    mount -t proc /proc proc/ || return 1
+    mount --bind /sys sys/ || return 1
+    mount --rbind /dev dev/ || return 1
+    mount --make-rslave dev || return 1
 
-    rm etc/resolv.conf 2>/dev/null
-    cp /etc/resolv.conf etc/resolv.conf
+    rm -f etc/resolv.conf 2>/dev/null
+    cp /etc/resolv.conf etc/resolv.conf 2>/dev/null
 }
 
 function chroot_run(){
-    chroot $work_dir/BenchOs /bin/bash -c "$*"
+    chroot "$work_dir/BenchOs" /bin/bash -c "$*"
 }
 
-function load_part(){
-    # gb5-test.sh, swap part
-    . <(curl -sL "$raw_file_prefix/part/swap.sh")
+# 下载本仓库脚本到 BenchOS 里并验 sha256，$1=仓库内路径 $2=sha256 $3=目标文件名
+function fetch_repo_script(){
+    local dest="$work_dir/BenchOs/tmp/$3"
+    [[ -f "$dest" ]] && return 0
+    mkdir -p "$work_dir/BenchOs/tmp" || return 1
+    if ! curl -fsSL --retry 3 --connect-timeout 15 "$raw_file_prefix/$1" -o "$dest.part"; then
+        rm -f "$dest.part"
+        return 1
+    fi
+    local actual
+    actual="$(sha256sum "$dest.part" | awk '{print $1}')"
+    if [[ "$actual" != "$2" ]]; then
+        rm -f "$dest.part"
+        return 2
+    fi
+    mv "$dest.part" "$dest"
 }
 
 function load_3rd_program(){
-    chroot_run wget https://github.com/nxtrace/NTrace-core/releases/download/v1.3.7/nexttrace_linux_amd64 -qO /usr/local/bin/nexttrace
-    chroot_run chmod u+x /usr/local/bin/nexttrace
+    local dest="$work_dir/BenchOs/usr/local/bin/nexttrace"
+    mkdir -p "$work_dir/BenchOs/usr/local/bin" || return 1
+    if ! curl -fsSL --retry 3 --connect-timeout 15 \
+        "https://github.com/nxtrace/NTrace-core/releases/download/v1.3.7/nexttrace_linux_$nexttrace_arch" \
+        -o "$dest.part"; then
+        echo "nexttrace $(L dl_fail)" >&2
+        rm -f "$dest.part"
+        return 1
+    fi
+    local actual
+    actual="$(sha256sum "$dest.part" | awk '{print $1}')"
+    if [[ "$actual" != "$nexttrace_sha256" ]]; then
+        echo "nexttrace $(L dl_bad)" >&2
+        rm -f "$dest.part"
+        return 1
+    fi
+    mv "$dest.part" "$dest"
+    chmod u+x "$dest"
 }
 
 function run_header(){
-    chroot_run bash <(curl -Ls "$raw_file_prefix/part/header.sh")
+    if fetch_repo_script "part/header.sh" "$header_script_sha256" "nodequality-header.sh"; then
+        chroot_run bash /tmp/nodequality-header.sh
+    else
+        echo "header $(L dl_fail)" >&2
+        return 1
+    fi
 }
 
 function detect_virt() {
@@ -495,13 +647,13 @@ function pre_fetch_info(){
     osinfo[proc]=$(ps -e 2>/dev/null | wc -l | tr -d ' ')
     if command -v loginctl >/dev/null 2>&1; then
         tmpuc="$(loginctl list-users 2>/dev/null | tail -n +2 | wc -l | tr -d ' ')"
-        [[ "$tmpuc" -gt 0 ]] && osinfo[user]="$tmpuc"
+        [[ "$tmpuc" =~ ^[0-9]+$ && "$tmpuc" -gt 0 ]] && osinfo[user]="$tmpuc"
     elif [[ "$(uname -s)" == "Darwin" ]]; then
         tmpuc="$(stat -f '%Su' /dev/console 2>/dev/null | wc -l | tr -d ' ')"
-        [[ "$tmpuc" -gt 0 ]] && osinfo[user]="$tmpuc"
+        [[ "$tmpuc" =~ ^[0-9]+$ && "$tmpuc" -gt 0 ]] && osinfo[user]="$tmpuc"
     else
         tmpuc="$(who 2>/dev/null | wc -l | tr -d ' ')"
-        [[ "$tmpuc" -gt 0 ]] && osinfo[user]="$tmpuc"
+        [[ "$tmpuc" =~ ^[0-9]+$ && "$tmpuc" -gt 0 ]] && osinfo[user]="$tmpuc"
     fi
     if [[ "${virt_type}" =~ ^(docker|podman|lxc|container)$ ]] && [[ "$(ps -p 1 -o comm= 2>/dev/null)" != "systemd" ]]; then
         osinfo[svcr]=""
@@ -555,7 +707,7 @@ function pre_fetch_info(){
     fi
     diskinfo[raid_count]="$ridx"
     diskinfo[testdir]="${work_dir%/*}"
-    diskinfo[testdev]=$(df --output=source "$work_dir" | awk 'NR==2')
+    diskinfo[testdev]=$(df --output=source "$work_dir" 2>/dev/null | awk 'NR==2')
     diskinfo[testdev_type]=$(detect_testdev_type "${diskinfo[testdev]}")
     diskinfo[testdev]="${diskinfo[testdev]#/dev/}"
     if [[ "${diskinfo[testdev_type]}" == RAID* ]]; then
@@ -571,51 +723,35 @@ function run_HardwareQuality(){
     [[ "$run_hardware_quality_test" =~ ^[Vv]$ ]] && params=" -V"
     pre_fetch_info # HQ预处理
     payload=$(declare -p osinfo meminfo diskinfo) # HQ预处理
-    curl -Ls https://Hardware.Check.Place | chroot_run "env NQENV=$(printf '%q' "$payload") bash -s -- $opt_lang $params -y -o /result/$hardware_quality_json_filename" # HQ预处理
+    curl -fsSL --retry 3 --connect-timeout 15 https://Hardware.Check.Place | chroot_run "env NQENV=$(printf '%q' "$payload") bash -s -- $opt_lang $params -y -o /result/$hardware_quality_json_filename" # HQ预处理
+    local pipe_status=("${PIPESTATUS[@]}")
+    if [[ "${pipe_status[0]}" -ne 0 ]]; then
+        echo "HardwareQuality $(L dl_fail)" >&2
+        return 1
+    fi
     # 原始语句为：chroot_run bash <(curl -Ls https://Hardware.Check.Place) $opt_lang -y -o /result/$hardware_quality_json_filename
 }
 
 
 function run_ip_quality(){
     # 用本仓库的 ip.sh（只修 Reddit 误报），下载后先验 sha256，对不上就不跑
-    local script="$work_dir/BenchOs/tmp/nodequality-ipquality.sh"
-    mkdir -p "$work_dir/BenchOs/tmp"
-    if ! curl -fsSL "$ipquality_script_url" -o "$script.part"; then
-        echo "IPQuality 脚本下载失败，跳过 IP 质量测试" >&2
+    fetch_repo_script "ipquality/ip.sh" "$ipquality_script_sha256" "nodequality-ipquality.sh"
+    local rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+        [[ "$rc" -eq 2 ]] && echo "IPQuality $(L dl_bad)" >&2 || echo "IPQuality $(L dl_fail)" >&2
         return 1
     fi
-    if command -v sha256sum >/dev/null 2>&1; then
-        local actual
-        actual="$(sha256sum "$script.part" | awk '{print $1}')"
-        if [[ "$actual" != "$ipquality_script_sha256" ]]; then
-            echo "IPQuality 脚本校验失败，已中止运行" >&2
-            rm -f "$script.part"
-            return 1
-        fi
-    fi
-    mv "$script.part" "$script"
     chroot_run bash /tmp/nodequality-ipquality.sh $opt_ipv $opt_lang -y -o /result/$ip_quality_json_filename
 }
 
 function fetch_netquality(){
     # 用本仓库的 net.sh（国内测速换 TcpQuality 节点），下载后先验 sha256
-    local script="$work_dir/BenchOs/tmp/nodequality-netquality.sh"
-    [[ -f "$script" ]] && return 0
-    mkdir -p "$work_dir/BenchOs/tmp"
-    if ! curl -fsSL "$netquality_script_url" -o "$script.part"; then
-        echo "NetQuality 脚本下载失败，跳过网络质量测试" >&2
+    fetch_repo_script "netquality/net.sh" "$netquality_script_sha256" "nodequality-netquality.sh"
+    local rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+        [[ "$rc" -eq 2 ]] && echo "NetQuality $(L dl_bad)" >&2 || echo "NetQuality $(L dl_fail)" >&2
         return 1
     fi
-    if command -v sha256sum >/dev/null 2>&1; then
-        local actual
-        actual="$(sha256sum "$script.part" | awk '{print $1}')"
-        if [[ "$actual" != "$netquality_script_sha256" ]]; then
-            echo "NetQuality 脚本校验失败，已中止运行" >&2
-            rm -f "$script.part"
-            return 1
-        fi
-    fi
-    mv "$script.part" "$script"
 }
 
 function run_net_quality(){
@@ -631,33 +767,51 @@ function run_net_trace(){
 }
 
 function upload_result(){
+    local f
+    for f in "$result_directory"/*.log; do
+        [[ -f "$f" ]] && dedup_ansi "$f"
+    done
 
-    if command -v awk >/dev/null 2>&1; then
-        for f in "$result_directory"/*.log; do
-            [[ -f "$f" ]] && dedup_ansi "$f"
-        done
+    local has_log=0
+    for f in "$result_directory"/*.log; do
+        [[ -f "$f" ]] && has_log=1
+    done
+    if [[ "$has_log" -eq 0 ]]; then
+        echo "$(L upload_fail_nosave)" >&2
+        return 1
     fi
-
     chroot_run zip -j - "/result/*" > "$work_dir/result.zip" || return 1
+    if [[ ! -s "$work_dir/result.zip" ]]; then
+        echo "$(L upload_fail_nosave)" >&2
+        return 1
+    fi
 
     local report_url="" attempt
     for attempt in 1 2 3; do
-        report_url="$(base64 "$work_dir/result.zip" | curl -fsS --max-time 60 --data-binary @- "$uploadAPI")" && [[ -n "$report_url" ]] && break
+        report_url="$(base64 "$work_dir/result.zip" | curl -fsS --connect-timeout 10 --max-time 60 --data-binary @- "$uploadAPI")"
+        report_url="${report_url//[$' 	
+']/}"
+        if is_valid_report_url "$report_url"; then
+            break
+        fi
         report_url=""
-        sleep 2
+        [[ "$attempt" -lt 3 ]] && sleep 2
     done
 
     if [[ -n "$report_url" ]]; then
         echo
-        echo "报告链接：$report_url"
+        echo "$(L report_link)$report_url"
         echo
         return 0
     fi
 
-    # 上传失败也不丢结果：把结果包留到当前目录，删临时目录时不会被清掉
-    local saved="$(dirname "$work_dir")/nodequality-result-$(date +%Y%m%d%H%M%S).zip"
-    cp "$work_dir/result.zip" "$saved" 2>/dev/null
-    echo "报告上传失败，结果包已保留：$saved" >&2
+    # 上传失败也不丢结果：把结果包留到工作目录外，删临时目录时不会被清掉
+    local saved="$(dirname "$work_dir")/nodequality-result-$(date +%Y%m%d%H%M%S)_$$.zip"
+    if cp "$work_dir/result.zip" "$saved" 2>/dev/null; then
+        echo "$(L upload_fail_saved)$saved" >&2
+    else
+        echo "$(L upload_fail_nosave)" >&2
+    fi
     return 1
 }
 
@@ -667,10 +821,10 @@ function post_cleanup(){
 
     post_check_mount || return 1
 
-    rm -rf $work_dir/BenchOs
+    rm -rf "${work_dir:?}/BenchOs"
 
-    if [[ "$work_dir" == *"nodequality"* ]]; then
-        rm -rf "${work_dir}"/
+    if work_dir_is_safe; then
+        rm -rf "${work_dir:?}"/
     else
         echo "$(L err01)"
         return 1
@@ -680,13 +834,17 @@ function post_cleanup(){
 function sig_cleanup(){
     local status="${1:-$?}"
     trap '' INT TERM SIGHUP EXIT
+    local child
+    for child in $(jobs -p); do
+        kill "$child" 2>/dev/null
+    done
     _green_bold "$(L cleanup)"
     post_cleanup || status=1
     exit "$status"
 }
 
 function post_check_mount(){
-    if mount | grep "nodequality$current_time" ; then
+    if mount | grep -q "nodequality$current_time" ; then
         echo "$(L clean_fail)" | tee "$work_dir/error.log" >&2
         return 1
     fi
@@ -698,65 +856,81 @@ function ask_question(){
     local reset='\033[0m'      # Reset to default color
 
     echo -en "${yellow}$(L ask_hq)${reset}"
-    read run_hardware_quality_test
+    read -r run_hardware_quality_test
     run_hardware_quality_test=${run_hardware_quality_test:-y}
 
     echo -en "${yellow}$(L ask_iq)${reset}"
-    read run_ip_quality_test
+    read -r run_ip_quality_test
     run_ip_quality_test=${run_ip_quality_test:-y}
 
     echo -en "${yellow}$(L ask_nq)${reset}"
-    read run_net_quality_test
+    read -r run_net_quality_test
     run_net_quality_test=${run_net_quality_test:-y}
 
     echo -en "${yellow}$(L ask_bt)${reset}"
-    read run_net_trace_test
+    read -r run_net_trace_test
     run_net_trace_test=${run_net_trace_test:-y}
+
+    local v
+    for v in run_hardware_quality_test run_ip_quality_test run_net_quality_test run_net_trace_test; do
+        local val="${!v}"
+        val="${val//[[:space:]]/}"
+        [[ "$val" =~ ^[Yy][Ee][Ss]$ ]] && val="y"
+        [[ "$val" =~ ^[Nn][Oo]$ ]] && val="n"
+        printf -v "$v" '%s' "$val"
+    done
 }
 
 function main(){
+    start_ascii
+
+    preflight || exit 1
+
+    ask_question
+    if [[ ! "$run_hardware_quality_test" =~ ^[YyFfVv]$ && ! "$run_ip_quality_test" =~ ^[Yy]$ && \
+          ! "$run_net_quality_test" =~ ^[YyLl]$ && ! "$run_net_trace_test" =~ ^[Yy]$ ]]; then
+        echo "$(L err_all_no)"
+        exit 0
+    fi
+
     trap 'sig_cleanup 130' INT
     trap 'sig_cleanup 143' TERM
     trap 'sig_cleanup 129' SIGHUP
     trap 'sig_cleanup' EXIT
 
-    start_ascii
-
-    ask_question
-
     _green_bold "$(L cleanup_before)"
-    pre_init
-    pre_cleanup
+    pre_init || return 1
+    check_work_dir_space || return 1
+    pre_cleanup || return 1
     _green_bold "$(L loadbench)"
-    load_bench_os
+    load_bench_os || return 1
 
-    load_part
     load_3rd_program
 
     _green_bold "$(L basicinfo)"
 
-    result_directory=$work_dir/BenchOs/result
-    mkdir -p $result_directory
-    run_header > $result_directory/$header_info_filename
+    result_directory="$work_dir/BenchOs/result"
+    mkdir -p "$result_directory"
+    run_header > "$result_directory/$header_info_filename"
 
     if [[ "$run_hardware_quality_test" =~ ^[YyFfVv]$ ]]; then
         _green_bold "$(L run_hq)"
-        run_HardwareQuality | tee $result_directory/$hardware_quality_filename
+        run_HardwareQuality | tee "$result_directory/$hardware_quality_filename"
     fi
 
     if [[ "$run_ip_quality_test" =~ ^[Yy]$ ]]; then
         _green_bold "$(L run_iq)"
-        run_ip_quality | tee $result_directory/$ip_quality_filename
+        run_ip_quality | tee "$result_directory/$ip_quality_filename"
     fi
 
     if [[ "$run_net_quality_test" =~ ^[YyLl]$ ]]; then
         _green_bold "$(L run_nq)"
-        run_net_quality | tee $result_directory/$net_quality_filename
+        run_net_quality | tee "$result_directory/$net_quality_filename"
     fi
 
     if [[ "$run_net_trace_test" =~ ^[Yy]$ ]]; then
         _green_bold "$(L run_bt)"
-        run_net_trace | tee $result_directory/$backroute_trace_filename
+        run_net_trace | tee "$result_directory/$backroute_trace_filename"
     fi
 
     upload_result

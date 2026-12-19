@@ -17,7 +17,7 @@
 bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/NodeQuality/main/NodeQuality.sh)
 ```
 
-测完会给出报告链接。打开链接，点按钮就能复制 NodeSeek 格式、通用 Markdown 或 ANSI 文本格式，直接粘贴发帖，不用等导出。
+需要 root 运行，当前目录至少留 2GB 空闲空间（临时系统约 312MB）。测完会给出报告链接。打开链接，点按钮就能复制 NodeSeek 格式、通用 Markdown 或 ANSI 文本格式，直接粘贴发帖，不用等导出。
 
 注意：报告里包含服务器 IP 等测试信息，链接谁拿到谁能看，发帖前想清楚。默认报告上传到维护者的报告服务；不想用别人的服务，可以自己部署一份（见下），然后这样运行：
 

@@ -1,0 +1,27 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Shell syntax check
+        run: |
+          for f in NodeQuality.sh part/*.sh ipquality/ip.sh netquality/net.sh; do
+            bash -n "$f"
+          done
+      - name: Main script tests
+        run: bash test-nodequality.sh
+      - name: Reddit check tests
+        run: bash ipquality/test-reddit.sh
+      - name: Domestic speedtest tests
+        run: bash netquality/test-speedtest.sh
+      - name: Report worker tests
+        run: node --test worker/test/worker.test.mjs
