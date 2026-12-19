@@ -1,8 +1,10 @@
 #!/bin/bash
 # 本文件基于 LloydAsp/NodeQuality（AGPL-3.0）修改，2026-12-19，LoYuen 维护的非官方版本。
-# 改动只有三处：报告上传到自建的报告服务（worker/ 目录，图片按需渲染，不再截图传图床）；
+# 改动：报告上传到自建的报告服务（worker/ 目录，图片按需渲染，不再截图传图床）；
 # IP 质量改用本仓库 ipquality/ip.sh（只修了 Reddit 误报“屏蔽”，赞助与统计保持原样）；
-# 上传失败时保留本地结果包、成功后退出码为 0。测试本身与原版一致。
+# 网络质量改用本仓库 netquality/net.sh（国内测速换 TcpQuality 三网单线程节点，
+# 不再全是 ERROR；低数据模式会明说已跳过。赞助与统计保持原样）；
+# 上传失败时保留本地结果包、成功后退出码为 0。其余测试与原版一致。
 
 current_time="$(date +%Y_%m_%d_%H_%M_%S)"
 work_dir=".nodequality$current_time"
@@ -10,6 +12,8 @@ bench_os_url="https://github.com/LloydAsp/NodeQuality/releases/download/v0.0.2/B
 raw_file_prefix="https://raw.githubusercontent.com/LoYuen/NodeQuality/main"
 ipquality_script_url="$raw_file_prefix/ipquality/ip.sh"
 ipquality_script_sha256="2996b2cf0862340f194846bc50a3e73e7438d9f68cda67bb586a13d2aabad7c4"
+netquality_script_url="$raw_file_prefix/netquality/net.sh"
+netquality_script_sha256="5a236062570a5b952ba2eb6e79d96e5181c3227e355ac7f0ff66f423135a54d6"
 # 报告服务地址，可用环境变量 NQ_REPORT_API 换成自己部署的（见 worker/ 目录）
 uploadAPI="${NQ_REPORT_API:-https://nq-report.luoyiuan.workers.dev/api/v1/record}"
 
@@ -593,14 +597,37 @@ function run_ip_quality(){
     chroot_run bash /tmp/nodequality-ipquality.sh $opt_ipv $opt_lang -y -o /result/$ip_quality_json_filename
 }
 
+function fetch_netquality(){
+    # 用本仓库的 net.sh（国内测速换 TcpQuality 节点），下载后先验 sha256
+    local script="$work_dir/BenchOs/tmp/nodequality-netquality.sh"
+    [[ -f "$script" ]] && return 0
+    mkdir -p "$work_dir/BenchOs/tmp"
+    if ! curl -fsSL "$netquality_script_url" -o "$script.part"; then
+        echo "NetQuality 脚本下载失败，跳过网络质量测试" >&2
+        return 1
+    fi
+    if command -v sha256sum >/dev/null 2>&1; then
+        local actual
+        actual="$(sha256sum "$script.part" | awk '{print $1}')"
+        if [[ "$actual" != "$netquality_script_sha256" ]]; then
+            echo "NetQuality 脚本校验失败，已中止运行" >&2
+            rm -f "$script.part"
+            return 1
+        fi
+    fi
+    mv "$script.part" "$script"
+}
+
 function run_net_quality(){
     local params=""
     [[ "$run_net_quality_test" =~ ^[Ll]$ ]] && params=" -L"
-    chroot_run bash <(curl -Ls https://Net.Check.Place) $opt_ipv $opt_lang $params -y -o /result/$net_quality_json_filename
+    fetch_netquality || return 1
+    chroot_run bash /tmp/nodequality-netquality.sh $opt_ipv $opt_lang $params -y -o /result/$net_quality_json_filename
 }
 
 function run_net_trace(){
-    chroot_run bash <(curl -Ls https://Net.Check.Place) $opt_ipv $opt_lang -R -n -S 123 -o /result/$backroute_trace_json_filename
+    fetch_netquality || return 1
+    chroot_run bash /tmp/nodequality-netquality.sh $opt_ipv $opt_lang -R -n -S 123 -o /result/$backroute_trace_json_filename
 }
 
 function upload_result(){
