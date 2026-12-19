@@ -34,8 +34,7 @@ NQ_REPORT_API=https://你的报告服务/api/v1/record bash <(curl -fsSL https:/
 
 ```bash
 cd worker
-npx wrangler kv namespace create REPORTS   # 把返回的 id 填进 wrangler.toml
-npx wrangler deploy
+npx wrangler deploy   # KV 命名空间会自动创建，不用提前建
 ```
 
 部署好后把 `NQ_REPORT_API` 换成你自己的地址即可。
