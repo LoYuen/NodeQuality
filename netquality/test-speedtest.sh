@@ -112,14 +112,21 @@ grep -E "北京移动.*-.*-.*-.*-" <<<"$out" >/dev/null
 check "FAIL node shows '-' placeholders" $?
 grep -E "广东移动.*-.*-" <<<"$out" >/dev/null
 check "SKIP node shows '-' placeholders" $?
-[[ ${sout[1011]} -eq 50500000 && ${sout[1012]} -eq 30 && ${sout[1013]} -eq 120250000 && ${sout[1014]} -eq 32 ]]
-check "JSON fields: Mbps->bps, delay=connect+tls" $?
+[[ ${sout[1011]} -eq 50500000 && ${sout[1012]} -eq 10 && ${sout[1013]} -eq 120250000 && ${sout[1014]} -eq 11 ]]
+check "JSON fields: Mbps->bps, delay=tls/2" $?
 [[ ${scity[101]} == "北京" && ${spv[101]} == "电信" && ${sid[101]} == "1001" ]]
 check "JSON City/Provider/ID populated" $?
 [[ ! -e $fake_csv ]]
 check "CSV created by the run is cleaned up" $?
 [[ -e $pre_csv ]]
 check "pre-existing CSV left untouched" $?
+
+grep -q 'ibsgss/TcpQuality/fb421a605f3e9490c49bffdf7048486c88452625/' net.sh
+check "core URL pinned to a commit, not main" $?
+[[ $(fmt_speedtest_speed 500000|strip_ansi|tr -d ' ') == "0.5" ]]
+check "sub-1Mbps speed shows one decimal, not 0" $?
+grep -q 'command -v ip' net.sh&&grep -q 'iproute2' net.sh
+check "iproute2 in dependency check/install" $?
 
 # --- low-data mode: section still appears with skipped line ---
 sresu=()

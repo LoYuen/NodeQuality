@@ -409,7 +409,7 @@ local is_stun=1
 if [ "$(uname)" == "Darwin" ]||[ $(id -u) -eq 0 ];then
 usesudo=""
 fi
-if ! jq --version >/dev/null 2>&1||! curl --version >/dev/null 2>&1||! command -v convert >/dev/null 2>&1||! command -v mtr >/dev/null 2>&1||! command -v iperf3 >/dev/null 2>&1||(! command -v stun >/dev/null 2>&1&&command -v apt >/dev/null 2>&1)||(! command -v free >/dev/null 2>&1&&[[ "$(uname)" != "Darwin" ]]);then
+if ! jq --version >/dev/null 2>&1||! curl --version >/dev/null 2>&1||! command -v convert >/dev/null 2>&1||! command -v mtr >/dev/null 2>&1||! command -v iperf3 >/dev/null 2>&1||(! command -v stun >/dev/null 2>&1&&command -v apt >/dev/null 2>&1)||(! command -v free >/dev/null 2>&1&&[[ "$(uname)" != "Darwin" ]])||(! command -v ip >/dev/null 2>&1&&[[ "$(uname)" != "Darwin" ]]);then
 is_dep=0
 fi
 if ! command -v nexttrace >/dev/null 2>&1;then
@@ -420,7 +420,7 @@ is_stun=0
 fi
 if [[ $is_dep -eq 0 || $is_nexttrace -eq 0 ]];then
 echo -e "Lacking necessary dependencies."
-[[ $is_dep -eq 0 ]]&&echo -e "Packages $Font_I${Font_Cyan}jq curl imagemagick mtr iperf3 stun bc$Font_Suffix will be installed using package manager$Font_Suffix."
+[[ $is_dep -eq 0 ]]&&echo -e "Packages $Font_I${Font_Cyan}jq curl imagemagick mtr iperf3 stun bc iproute2$Font_Suffix will be installed using package manager$Font_Suffix."
 [[ $is_nexttrace -eq 0 ]]&&echo -e "Application $Font_I${Font_Cyan}nexttrace$Font_Suffix will be installed via $Font_Green${Font_I}curl nxtrace.org/nt |bash$Font_Suffix by ${Font_U}https://www.nxtrace.org/$Font_Suffix official."
 if [[ $mode_yes -eq 0 ]];then
 prompt=$(printf "Continue? (${Font_Green}y$Font_Suffix/${Font_Red}n$Font_Suffix): ")
@@ -493,18 +493,18 @@ local package_manager=$1
 local install_command=$2
 case $package_manager in
 apt)$usesudo apt update
-$usesudo $install_command jq curl imagemagick mtr-tiny iperf3 stun bc procps
+$usesudo $install_command jq curl imagemagick mtr-tiny iperf3 stun bc procps iproute2
 ;;
 dnf)$usesudo $install_command epel-release
 $usesudo $package_manager makecache
-$usesudo $install_command jq curl ImageMagick mtr iperf3 bc procps-ng libstdc++
+$usesudo $install_command jq curl ImageMagick mtr iperf3 bc procps-ng libstdc++ iproute
 ;;
 yum)$usesudo $install_command epel-release
 $usesudo $package_manager makecache
-$usesudo $install_command jq curl ImageMagick mtr iperf3 bc procps-ng libstdc++
+$usesudo $install_command jq curl ImageMagick mtr iperf3 bc procps-ng libstdc++ iproute
 ;;
 pacman)$usesudo pacman -Sy
-$usesudo $install_command jq curl imagemagick mtr iperf3 bc procps-ng
+$usesudo $install_command jq curl imagemagick mtr iperf3 bc procps-ng iproute2
 if command -v paru >/dev/null 2>&1;then
 paru -S --noconfirm gcompat
 elif command -v yay >/dev/null 2>&1;then
@@ -512,7 +512,7 @@ yay -S --noconfirm gcompat
 fi
 ;;
 apk)$usesudo apk update
-$usesudo $install_command jq curl imagemagick mtr iperf3 bc procps gcompat libstdc++
+$usesudo $install_command jq curl imagemagick mtr iperf3 bc procps gcompat libstdc++ iproute2
 ;;
 pkg)$usesudo $package_manager update
 $usesudo $package_manager $install_command jq curl imagemagick mtr iperf3 bc procps libstdcxx
@@ -521,10 +521,10 @@ brew)eval "$(/opt/homebrew/bin/brew shellenv)"
 $install_command jq curl imagemagick mtr iperf3 bc
 ;;
 zypper)$usesudo zypper refresh
-$usesudo $install_command jq curl imagemagick mtr iperf3 bc procps libstdc++6
+$usesudo $install_command jq curl imagemagick mtr iperf3 bc procps libstdc++6 iproute2
 ;;
 xbps)$usesudo xbps-install -Sy
-$usesudo $install_command jq curl imagemagick mtr iperf3 bc procps-ng gcompat libstdc++
+$usesudo $install_command jq curl imagemagick mtr iperf3 bc procps-ng gcompat libstdc++ iproute2
 esac
 }
 install_stun(){
@@ -2269,7 +2269,7 @@ done
 # Domestic speedtest uses the TcpQuality single-thread nodes (Beijing/Shanghai/
 # Guangdong x CT/CU/CM). The core script is fetched from its original repo and
 # run only after its sha256 matches the pinned value; env vars exist for tests.
-tcpquality_core_url="${NQ_TCPQUALITY_CORE_URL:-https://raw.githubusercontent.com/ibsgss/TcpQuality/main/runTcpQuality-core.sh}"
+tcpquality_core_url="${NQ_TCPQUALITY_CORE_URL:-https://raw.githubusercontent.com/ibsgss/TcpQuality/fb421a605f3e9490c49bffdf7048486c88452625/runTcpQuality-core.sh}"
 tcpquality_core_sha256="${NQ_TCPQUALITY_CORE_SHA256:-decede03416f247e967e72918e8403f094db6257848d23a785881e1783171904}"
 sha256_of(){
 if command -v sha256sum >/dev/null 2>&1;then
@@ -2282,6 +2282,8 @@ fmt_speedtest_speed(){
 # $1 = bits/s, empty when the node failed
 if [[ -z $1 ]];then
 echo "$Font_Red$(printf '%6s' '-')$Font_Suffix"
+elif [[ $1 -lt 10000000 ]];then
+echo "$Font_Red$(printf '%6s' "$(awk -v v="$1" 'BEGIN{printf "%.1f",v/1000000}')")$Font_Suffix"
 else
 convert_b2m "$1"
 fi
@@ -2319,8 +2321,8 @@ row_status[$rkey]="${f[6]}"
 row_id[$rkey]="${f[4]}"
 row_up[$rkey]="${f[7]}"
 row_down[$rkey]="${f[9]}"
-row_updelay[$rkey]=$(awk -v a="${f[12]}" -v b="${f[13]}" 'BEGIN{if(a~/^[0-9]+(\.[0-9]+)?$/&&b~/^[0-9]+(\.[0-9]+)?$/)printf "%d",a+b+0.5}')
-row_downdelay[$rkey]=$(awk -v a="${f[14]}" -v b="${f[15]}" 'BEGIN{if(a~/^[0-9]+(\.[0-9]+)?$/&&b~/^[0-9]+(\.[0-9]+)?$/)printf "%d",a+b+0.5}')
+row_updelay[$rkey]=$(awk -v c="${f[12]}" -v t="${f[13]}" 'BEGIN{if(t~/^[0-9]+(\.[0-9]+)?$/)printf "%d",t/2+0.5;else if(c~/^[0-9]+(\.[0-9]+)?$/)printf "%d",c/2+0.5}')
+row_downdelay[$rkey]=$(awk -v c="${f[14]}" -v t="${f[15]}" 'BEGIN{if(t~/^[0-9]+(\.[0-9]+)?$/)printf "%d",t/2+0.5;else if(c~/^[0-9]+(\.[0-9]+)?$/)printf "%d",c/2+0.5}')
 done <"$csv"
 [[ ${#row_status[@]} -eq 0 ]]&&return 1
 local cities=(北京 上海 广东)
@@ -2419,7 +2421,11 @@ done
 touch "$marker"
 local ok=0
 if curl $CurlARG -fsSL --max-time 60 -o "$core" "$tcpquality_core_url" 2>/dev/null&&[[ $(sha256_of "$core") == "$tcpquality_core_sha256" ]];then
+if command -v timeout >/dev/null 2>&1;then
+timeout 900 bash "$core" --only-speedtest --no-rank-upload --v4 >/dev/null 2>&1
+else
 bash "$core" --only-speedtest --no-rank-upload --v4 >/dev/null 2>&1
+fi
 local csv=""
 for f in /tmp/zstatic_nping_*.csv;do
 [[ -e $f && $f -nt $marker ]]||continue
@@ -2436,7 +2442,6 @@ fi
 rm -f "$core" "$marker"
 [[ $tmpdir != "/tmp" ]]&&rmdir "$tmpdir" 2>/dev/null
 ibar_step=48
-[[ $ok -eq 0 ]]&&sspeedtest[status]="fail"
 return 0
 }
 show_speedtest(){
