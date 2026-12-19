@@ -3,10 +3,12 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
-# 报告 ZIP 存在 KV 里。用一键部署按钮或在 Cloudflare 面板导入仓库时，
-# 平台会自动创建 KV 并替换下面的 id；手动部署先执行：
-#   wrangler kv namespace create REPORTS
-# 再把返回的 id 填到这里。
+# 报告 ZIP 存在 KV 里。绑定不写 id，部署时 Wrangler 会自动创建 KV 命名空间，
+# 一键部署按钮、面板导入 GitHub、手动 wrangler deploy 都一样，不用提前建。
 [[kv_namespaces]]
 binding = "REPORTS"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+
+
+
+
