@@ -8,7 +8,6 @@ workers_dev = true
 [[kv_namespaces]]
 binding = "REPORTS"
 
-
-
-
-
+# 打开日志，方便在面板里看上传失败/限速情况
+[observability]
+enabled = true
