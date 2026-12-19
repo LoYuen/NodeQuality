@@ -23,7 +23,8 @@ kill_progress_bar(){ :; }
 Check_DNS_1(){ echo dns1; }
 Check_DNS_2(){ echo dns2; }
 Get_Unlock_Type(){ echo TYPE; }
-dig(){ printf 'dualstack.example.\n2001:db8::1\n'; }
+DIG_LOG="$tmpdir/dig.log"; : > "$DIG_LOG"
+dig(){ printf '%s\n' "$*" >> "$DIG_LOG"; printf 'dualstack.example.\n2001:db8::1\n'; }
 curl(){
   printf '%s\n' "$*" >> "$CURL_LOG"
   printf '%s\n%s' "$MOCK_BODY" "$MOCK_CODE"
@@ -57,12 +58,22 @@ run_case "403 block-page body"   'You have been blocked by network security'    
 run_case "403 plain"             'Forbidden'                                403 BAD "NODATA"     3
 run_case "429 rate limited"      'Too Many Requests'                        429 BAD "NODATA"     3
 run_case "000 timeout"           ''                                         000 BAD "NODATA"     3
+run_case "200 normal page containing block wording in scripts" '<html country="US">blocked by network security</html>' 200 YES "  [US]   " 1
+run_case "IPv6 403 block-page body" 'Whoa there, pardner!' 403 NO "NODATA" 3 6
 run_case "IPv6 resolve parsing"  '<html country="JP">welcome</html>'        200 YES "  [JP]   " 1 6
 if grep -q -- '--resolve www.reddit.com:443:\[2001:db8::1\]' "$CURL_LOG"; then
   echo "PASS: IPv6 --resolve uses first dig line containing ':'"
   pass=$((pass+1))
 else
   echo "FAIL: IPv6 --resolve arg missing; curl args were: $(cat "$CURL_LOG")"
+  fail=$((fail+1))
+fi
+
+if grep -q -- '+time=3' "$DIG_LOG"; then
+  echo "PASS: dig has a timeout"
+  pass=$((pass+1))
+else
+  echo "FAIL: dig called without timeout: $(cat "$DIG_LOG")"
   fail=$((fail+1))
 fi
 

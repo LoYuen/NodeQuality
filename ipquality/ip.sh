@@ -1592,8 +1592,8 @@ local resp http_code html region attempt url proto_opt saw_block=0
 local resolve_opt=""
 if [ "$1" = "6" ];then
 local dual_ipv6
-dual_ipv6=$(dig AAAA reddit.com +short|grep -m1 ':')
-[[ -z $dual_ipv6 ]]&&dual_ipv6=$(dig AAAA dualstack.reddit.map.fastly.net +short|grep -m1 ':')
+dual_ipv6=$(dig AAAA reddit.com +short +time=3 +tries=1|grep -m1 ':')
+[[ -z $dual_ipv6 ]]&&dual_ipv6=$(dig AAAA dualstack.reddit.map.fastly.net +short +time=3 +tries=1|grep -m1 ':')
 if [ -n "$dual_ipv6" ];then
 resolve_opt="--resolve www.reddit.com:443:[$dual_ipv6]"
 else
@@ -1610,10 +1610,10 @@ case $attempt in
 2)url="https://www.reddit.com/svc/shreddit/reddit-chat";proto_opt="--http1.1 --tlsv1.3";;
 3)url="https://www.reddit.com/";proto_opt="--http2 --tlsv1.3";;
 esac
-resp=$(curl $useNIC $usePROXY -$1 -sL $proto_opt --user-agent "$ua" -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' -H 'Accept-Language: en-US,en;q=0.9' -H 'Referer: https://www.reddit.com/' --compressed --max-time 10 $resolve_opt --write-out '\n%{http_code}' "$url" 2>/dev/null)
+resp=$(curl $useNIC $usePROXY -$1 -sL $proto_opt --user-agent "$ua" -H 'Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' -H 'Accept-Language: en-US,en;q=0.9' -H 'Referer: https://www.reddit.com/' --compressed --connect-timeout 5 --max-time 10 $resolve_opt --write-out '\n%{http_code}' "$url" 2>/dev/null)
 http_code=$(printf '%s' "$resp"|tail -n 1|tr -d '\r ')
 html=$(printf '%s' "$resp"|sed '$d')
-if printf '%s' "$html"|grep -qiE 'blocked by network security|Whoa there, pardner';then
+if printf '%s' "$html"|grep -qiE 'blocked by network security|Whoa there, pardner'&&! printf '%s' "$html"|grep -qE 'country="[A-Za-z]{2}"';then
 saw_block=1
 continue
 fi
