@@ -42,7 +42,9 @@ work_dir="/"; work_dir_is_safe; [[ $? -ne 0 ]]; ok $? "root unsafe"
 ( get_opts -D ) >/dev/null 2>&1; [[ $? -ne 0 ]]; ok $? "missing -D arg exits nonzero"
 opt_ipv=""; OPTIND=1; get_opts -4; [[ "$opt_ipv" == "-4" ]]; ok $? "-4 sets ipv4"
 OPTIND=1; get_opts -6; [[ "$opt_ipv" == "" ]]; ok $? "-4 then -6 = dual stack"
-work_dir="$work_name"; OPTIND=1; get_opts -D /tmp -D /var; [[ "$work_dir" == "/var/$work_name" ]]; ok $? "repeated -D does not nest"
+d1="$(mktemp -d)"; d2="$(mktemp -d)"
+work_dir="$work_name"; OPTIND=1; get_opts -D "$d1" -D "$d2"; [[ "$work_dir" == "$d2/$work_name" ]]; ok $? "repeated -D does not nest"
+rmdir "$d1" "$d2"
 
 # EXIT trap 状态传递（模拟 sig_cleanup 的 status 取法）
 out="$(bash -c 'f(){ local s="${1:-$?}"; echo "status=$s"; }; trap f EXIT; exit 3')"
